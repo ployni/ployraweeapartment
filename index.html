@@ -118,12 +118,13 @@ const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const API = 'https:/' + '/script.google.com/macros/s/AKfycbwnSp04xrgndXDm2u_6l6CtKrLSBvEs-77yflIv41ch3QSqQi31tv83O_g7ffZyYC0u/exec';
 const WEB = !!(window.claude && window.claude.use), LIVE = !WEB && !!API, DEMO = !LIVE && !WEB;
 let authed = !LIVE, token = ''; try { token = localStorage.getItem('rent-token') || ''; } catch (e) {}
+const hashKey = () => (/^#(k[0-9a-f]{64})$/.exec(location.hash) || [])[1] || '';
 const setToken = t => { token = t; try { t ? localStorage.setItem('rent-token', t) : localStorage.removeItem('rent-token'); } catch (e) {} };
 async function remote(body) {
   let j;
   try { j = await (await fetch(API, {method: 'POST', body: JSON.stringify({...body, token})})).json(); }
   catch (e) { throw new Error('ติดต่อฐานข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่'); }
-  if (!j.ok) { if (j.auth && body.fn !== 'login') { authed = false; setToken(''); if (dlg.open) dlg.close(); show(); } throw new Error(j.error); }
+  if (!j.ok) { if (j.auth) { authed = false; setToken(''); if (dlg.open) dlg.close(); show(); } throw new Error(j.error); }
   return j.data;
 }
 let db = null, auto = true;
@@ -149,10 +150,10 @@ const put = async (col, list) => { for (let i = 0; i < list.length; i += 5) awai
 const WEBAPI = {saveRooms: j => put('rooms', JSON.parse(j)), saveBills: j => put('bills', JSON.parse(j)), deleteRoom: id => db.doc('rooms/' + id).delete(), deleteBill: id => db.doc('bills/' + id).delete(), saveSettings: j => db.doc('settings/main').set(JSON.parse(j))};
 const call = (fn, ...a) => WEB ? (db ? WEBAPI[fn](...a).then(() => true) : Promise.reject(new Error('ยังเชื่อมฐานข้อมูลไม่ได้'))) : LIVE ? remote({fn, args: a}) : Promise.resolve(true);
 const merge = (k, list) => list.forEach(o => { const i = S[k].findIndex(x => x.id === o.id); i < 0 ? S[k].push(o) : S[k][i] = o; });
-async function busy(btn, job, wait = 'กำลังบันทึก…', pre = 'บันทึกไม่สำเร็จ: ') {
-  if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = wait; }
+async function busy(btn, job) {
+  if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = 'กำลังบันทึก…'; }
   try { return await job(); }
-  catch (e) { toast(pre + (e && e.message || e)); return false; }
+  catch (e) { toast('บันทึกไม่สำเร็จ: ' + (e && e.message || e)); return false; }
   finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t; } }
 }
 const saveRooms = async l => { await call('saveRooms', JSON.stringify(l)); merge('rooms', l); return true; };
@@ -310,12 +311,12 @@ const V = {
     const s = S.settings;
     return '<div class="wrap page"><div class="head"><h2>ตั้งค่า</h2><p>ราคาใหม่ใช้กับบิลที่ออกหลังจากนี้ บิลเก่ายังคงราคาเดิม</p></div><form id="fset"><fieldset><legend>ข้อมูลหอพัก (แสดงบนบิล)</legend><div class="form">' + F('name', 'ชื่อหอพัก', s) + F('phone', 'เบอร์โทร', s, 'tel') + F('address', 'ที่อยู่', s, 'area') + '</div></fieldset><fieldset><legend>อัตราค่าบริการ</legend><div class="form">'
       + F('wRate', 'ค่าน้ำ (บาท/หน่วย)', s, 'number') + F('wMin', 'ค่าน้ำขั้นต่ำ (บาท)', s, 'number', 'ใส่ 0 ถ้าไม่มี') + F('eRate', 'ค่าไฟ (บาท/หน่วย)', s, 'number') + F('common', 'ค่าส่วนกลางทุกห้อง (บาท)', s, 'number') + F('dueDay', 'ครบกำหนดวันที่', s, 'number') + '<label>ของเดือน<select id="f-dueNext" name="dueNext"><option value="1"' + (N(s.dueNext) ? ' selected' : '') + '>ถัดจากเดือนในบิล</option><option value="0"' + (N(s.dueNext) ? '' : ' selected') + '>เดียวกับบิล</option></select></label></div></fieldset><fieldset><legend>ช่องทางรับเงิน</legend><div class="form">'
-      + F('promptpay', 'พร้อมเพย์', s, 'text', 'เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ใช้สร้าง QR พร้อมยอดเงินบนบิล') + F('payName', 'ชื่อบัญชี', s) + F('bank', 'บัญชีธนาคาร', s, 'area') + F('note', 'หมายเหตุท้ายบิล', s, 'area') + '</div></fieldset><button class="btn pri">บันทึกการตั้งค่า</button></form>' + (LIVE ? '<p style="margin-top:22px"><button class="btn" data-act="logout">ออกจากระบบเครื่องนี้</button></p>' : '') + '</div>';
+      + F('promptpay', 'พร้อมเพย์', s, 'text', 'เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก ใช้สร้าง QR พร้อมยอดเงินบนบิล') + F('payName', 'ชื่อบัญชี', s) + F('bank', 'บัญชีธนาคาร', s, 'area') + F('note', 'หมายเหตุท้ายบิล', s, 'area') + '</div></fieldset><button class="btn pri">บันทึกการตั้งค่า</button></form></div>';
   }
 };
 const F = (k, l, o, type = 'text', hint = '') => '<label' + (type === 'area' ? ' class="w"' : '') + '>' + l + (type === 'area' ? '<textarea id="f-' + k + '" name="' + k + '" rows="2">' + h(o[k]) + '</textarea>' : '<input id="f-' + k + '" name="' + k + '" type="' + type + '"' + (type === 'number' ? ' step="any" min="0" inputmode="decimal"' : '') + ' value="' + h(o[k]) + '">') + (hint ? '<small>' + hint + '</small>' : '') + '</label>';
 const start = () => '<div class="wrap page"><div class="empty"><h2>เริ่มจากสร้างห้อง</h2><p>สร้างทุกห้องได้ในครั้งเดียว แล้วค่อยใส่ชื่อผู้เช่าทีละห้อง</p><button class="btn pri" data-act="bulk">สร้างห้องทั้งหมด</button></div></div>';
-const login = () => { document.body.classList.add('out'); app.innerHTML = '<div class="wrap page" style="max-width:520px"><h2>เข้าสู่ระบบ</h2><form id="flogin" class="form" style="margin-top:14px"><label class="w">รหัสผ่าน<input id="f-pw" name="password" type="password" autocomplete="current-password" required></label><label class="w" style="display:flex;gap:12px;align-items:center;font-weight:400"><input id="f-see" type="checkbox" style="width:28px;min-height:28px"> แสดงรหัสผ่าน</label><button class="btn pri w">เข้าสู่ระบบ</button></form></div>'; };
+const login = () => { document.body.classList.add('out'); app.innerHTML = '<div class="wrap page" style="max-width:560px"><h2>เปิดจากลิงก์ส่วนตัว</h2><p style="margin-top:10px">กรุณาเข้าเว็บจากลิงก์ส่วนตัวของหอพัก เจ้าของดูลิงก์ได้ที่เมนู หอพัก ใน Google Sheet</p></div>'; };
 function show(t) {
   if (!authed) return login();
   document.body.classList.remove('out');
@@ -367,7 +368,6 @@ const sure = (b, t) => { if (b.dataset.sure) return true; b.dataset.sure = 1; b.
 
 /* ---------- ปุ่มต่างๆ ---------- */
 const A = {
-  logout: () => { authed = false; setToken(''); S.rooms = []; S.bills = []; login(); },
   close: () => dlg.close(), go: b => show(b.dataset.k), mon: b => { auto = false; month = addM(month, +b.dataset.d); show(); }, flt: b => { filter = b.dataset.k; show(); },
   door: b => { const r = S.rooms.find(q => q.id === b.dataset.id), od = S.bills.filter(q => q.roomId === r.id && late(q))[0], x = od || billOf(r); if (x) openBill(x.id); else if (occ(r)) { show('meter'); const i = document.getElementById('m-w-' + r.id); if (i) i.focus(); } else roomForm(r); },
   bill: b => openBill(b.dataset.id), pay: b => { cur = b.dataset.id; payForm(S.bills.find(q => q.id === cur)); }, edit: () => editBill(S.bills.find(q => q.id === cur)),
@@ -386,7 +386,6 @@ const cnt = i => Math.min(200, Math.floor(N(i.value)));
 const NUM = ['floor', 'rent', 'deposit', 'fee', 'wInit', 'eInit', 'wPrev', 'wCur', 'wRate', 'ePrev', 'eCur', 'eRate', 'common', 'extra', 'discount', 'wMin', 'dueDay', 'dueNext'];
 const vals = f => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, NUM.includes(k) ? N(v) : v.trim()]));
 const SUB = {
-  async flogin(f, b) { const ok = await busy(b, async () => { setToken(await remote({fn: 'login', password: f.password.value})); authed = true; return true; }, 'กำลังเข้าสู่ระบบ…', ''); if (ok) { app.innerHTML = '<div class="wrap page dim">กำลังโหลดข้อมูล…</div>'; load(); } },
   async fset(f, b) { const v = vals(f), d = v.promptpay.replace(/\D/g, ''); if (v.promptpay && ![10, 13, 15].includes(d.length)) return toast('เลขพร้อมเพย์ต้องมี 10 หรือ 13 หลัก'); if (v.dueDay < 1 || v.dueDay > 31) return toast('วันครบกำหนดต้องอยู่ระหว่าง 1 ถึง 31'); if (await busy(b, () => call('saveSettings', JSON.stringify(v)))) { S.settings = {...S.settings, ...v}; show(); toast('บันทึกการตั้งค่าแล้ว'); } },
   async fbill(f, b) { const x = {...S.bills.find(q => q.id === cur), ...vals(f), link: ''}; if (x.wCur < x.wPrev || x.eCur < x.ePrev) return toast('เลขมิเตอร์ครั้งนี้ต้องไม่น้อยกว่าครั้งก่อน'); x.total = calc(x).total; if (x.total < 0) return toast('ส่วนลดมากกว่ายอดบิล'); if (await busy(b, () => saveBills([x]))) { show(); openBill(x.id); toast('บันทึกบิลแล้ว'); } },
   async fpay(f, b) { const v = vals(f); if (!v.paidAt) return toast('ใส่วันที่รับเงินก่อน'); const x = {...S.bills.find(q => q.id === cur), ...v, link: ''}; if (await busy(b, () => saveBills([x]))) { show(); openBill(x.id); toast('รับเงินห้อง ' + x.no + ' แล้ว บิลเปลี่ยนเป็นใบเสร็จ'); } },
@@ -396,7 +395,7 @@ const SUB = {
 const keep = () => { if (!DEMO) try { localStorage.setItem('rent-draft', JSON.stringify(draft)); } catch (e) {} };
 document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'), b = e.target.closest('[data-act]'); if (t) show(t.dataset.tab); else if (b) A[b.dataset.act](b); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (SUB[f.id]) SUB[f.id](f, f.querySelector('button:not([type=button])')); });
-document.addEventListener('change', e => { if (e.target.id === 'f-see') $('#f-pw').type = e.target.checked ? 'text' : 'password'; });
+addEventListener('hashchange', () => { if (LIVE && hashKey()) location.reload(); });
 document.addEventListener('input', e => { const i = e.target; if (i.dataset.m) { const d = draft[month] ??= {}; (d[i.dataset.id] ??= {})[i.dataset.m] = i.value; keep(); meterSum(); } else if (i.id === 'find') { find = i.value; show(); const n = $('#find'); n.focus(); n.setSelectionRange(find.length, find.length); } });
 
 /* ---------- ข้อมูลตัวอย่าง 22 ห้อง (ใช้เฉพาะโหมดทดลอง) ---------- */
@@ -429,7 +428,7 @@ async function load() {
 }
 async function boot(d) {
   if (WEB) { try { draft = JSON.parse(localStorage.getItem('rent-draft') || '{}'); } catch (e) {} return web(d); }
-  if (LIVE) { try { draft = JSON.parse(localStorage.getItem('rent-draft') || '{}'); } catch (e) {} if (!token) return login(); authed = true; return load(); }
+  if (LIVE) { try { draft = JSON.parse(localStorage.getItem('rent-draft') || '{}'); } catch (e) {} const k = hashKey(); if (k) setToken(k); if (!token) return login(); authed = true; return load(); }
   else { $('#mode').hidden = false; if (d && d.S && d.v === 2) { S = d.S; month = d.month; tab = d.tab; draft = d.draft; } else demo(); }
   show();
 }
