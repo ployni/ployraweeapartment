@@ -228,7 +228,8 @@ async function draw(b) {
   t(fm2(b.total), R - 30, y + 100, 68, {w: 700, a: 'right'}); y += 220;
   if (paid) { t('ชำระเมื่อ ' + thD(b.paidAt) + (b.method ? ' โดย' + b.method : ''), L, y, 34, {w: 600}); t('ขอบคุณที่ชำระค่าเช่า', L, y + 52, 28, {c: '#566274'}); y += 110; }
   else {
-    t(b.due ? 'กรุณาชำระภายใน ' + thD(b.due) : 'กรุณาชำระเงิน', L, y, 38, {w: 700, c: '#a3262a'}); y += 34;
+    // t(b.due ? 'กรุณาชำระภายใน ' + thD(b.due) : 'กรุณาชำระเงิน', L, y, 38, {w: 700, c: '#a3262a'});
+    y += 34;
     const pay = ppay(s.promptpay, b.total); let left = L;
     if (pay && b.total > 0 && typeof qrcode === 'function') {
       const q = qrcode(0, 'M'); q.addData(pay); q.make(); const n = q.getModuleCount(), z = Math.floor(400 / (n + 4)), box = z * (n + 4);
