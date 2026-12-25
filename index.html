@@ -264,11 +264,21 @@ async function pdf(list) {
   put('xref\n0 ' + n + '\n0000000000 65535 f \n' + off.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<</Size ' + n + '/Root 1 0 R>>\nstartxref\n' + start + '\n%%EOF');
   return new Blob(parts, {type: 'application/pdf'});
 }
-const fname = b => (b.paidAt ? 'ใบเสร็จ' : 'บิล') + '_ห้อง' + String(b.no).replace(/[^\p{L}\p{M}\p{N}_-]/gu, '-') + '_' + b.month + '.pdf';
+const fname = (b, ext = 'pdf') => (b.paidAt ? 'ใบเสร็จ' : 'บิล') + '_ห้อง' + String(b.no).replace(/[^\p{L}\p{M}\p{N}_-]/gu, '-') + '_' + b.month + '.' + ext;
 const dls = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
 async function give(blob, name) {
   if (window.claude && window.claude.use) { const d = await dls; if (!d) return toast('ดาวน์โหลดจากหน้านี้ไม่ได้ ใช้ได้เมื่อเปิดเว็บจาก Google Sheet'); try { await d.save({filename: name, data: blob}); } catch (e) { toast('ยังไม่ได้บันทึกไฟล์'); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+/* รูปบิล PNG: iPhone/iPad เปิดเมนูแชร์เพื่อเลือก "บันทึกรูปภาพ" ลงแอปรูปภาพ เครื่องอื่นดาวน์โหลดไฟล์ทันที */
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const png = async b => { const c = await draw(b); return new Promise((ok, no) => c.toBlob(q => q ? ok(q) : no(new Error('สร้างรูปไม่ได้')), 'image/png')); };
+async function givePic(blob, name) {
+  if (IOS && !WEB && navigator.canShare) {
+    const files = [new File([blob], name, {type: 'image/png'})];
+    if (navigator.canShare({files})) try { return await navigator.share({files}); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  return give(blob, name);
 }
 const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 async function copy(s) { try { await navigator.clipboard.writeText(s); toast('คัดลอกแล้ว วางส่งใน LINE ได้เลย'); } catch (e) { modal('คัดลอกข้อความนี้', '<textarea id="cp" rows="8" readonly>' + h(s) + '</textarea>'); $('#cp').select(); } }
@@ -350,7 +360,7 @@ function meterSum() {
 /* ---------- หน้าต่างบิล ---------- */
 async function openBill(id) {
   const b = S.bills.find(q => q.id === id); if (!b) return; cur = id;
-  modal('ห้อง ' + b.no + ' ' + thM(b.month), '<div class="view"><div id="pv" class="dim">กำลังวาดบิล…</div><div class="acts"><button class="btn pri" data-act="pdf">ดาวน์โหลด PDF</button>' + (LIVE ? '<button class="btn" data-act="link">' + (b.link ? 'คัดลอกข้อความพร้อมลิงก์บิล' : 'สร้างลิงก์ PDF ส่งผู้เช่า') + '</button><small>ไฟล์เก็บใน Google Drive ใครมีลิงก์ก็เปิดดูบิลใบนี้ได้</small>' : '') + '<button class="btn" data-act="msg">คัดลอกข้อความแจ้งยอด</button><hr>'
+  modal('ห้อง ' + b.no + ' ' + thM(b.month), '<div class="view"><div id="pv" class="dim">กำลังวาดบิล…</div><div class="acts"><button class="btn pri" data-act="pic">บันทึกเป็นรูปภาพ</button><button class="btn" data-act="pdf">ดาวน์โหลด PDF</button>' + (LIVE ? '<button class="btn" data-act="link">' + (b.link ? 'คัดลอกข้อความพร้อมลิงก์บิล' : 'สร้างลิงก์ PDF ส่งผู้เช่า') + '</button><small>ไฟล์เก็บใน Google Drive ใครมีลิงก์ก็เปิดดูบิลใบนี้ได้</small>' : '') + '<button class="btn" data-act="msg">คัดลอกข้อความแจ้งยอด</button><hr>'
     + (b.paidAt ? '<p class="tag p">รับเงินแล้ว ' + thD(b.paidAt) + (b.method ? ' ' + h(b.method) : '') + '</p><button class="btn" data-act="unpay">ยกเลิกการรับเงิน</button>' : '<button class="btn" data-act="pay" data-id="' + h(b.id) + '">บันทึกว่ารับเงินแล้ว</button><button class="btn" data-act="edit">แก้ไขบิล</button><button class="btn bad" data-act="delbill">ลบบิล</button>') + '</div></div>');
   const c = await draw(b), pv = $('#pv'); if (pv && cur === id) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'บิลห้อง ' + b.no + ' ยอด ' + fmt(b.total) + ' บาท'); pv.replaceChildren(c); }
 }
@@ -376,6 +386,7 @@ const A = {
   bulk: () => { modal('สร้างห้องทั้งหมด', '<form id="fbulk" class="form">' + F('nl', 'จำนวนห้องฝั่งซ้าย', {nl: 11}, 'number') + F('nr', 'จำนวนห้องฝั่งขวา', {nr: 11}, 'number') + F('from', 'เลขห้องแรก', {from: 1}, 'number', 'ฝั่งซ้ายเรียงจากล่างขึ้นบน แล้วต่อฝั่งขวาจากบนลงล่าง') + F('rent', 'ค่าเช่าเริ่มต้น (บาท)', {rent: 3500}, 'number', 'แก้ทีละห้องภายหลังได้') + '<div class="w row"><b id="btot"></b><button class="btn pri sp">สร้างห้อง</button></div></form>'); const f = $('#fbulk'), up = () => $('#btot').textContent = 'รวม ' + (cnt(f.nl) + cnt(f.nr)) + ' ห้อง'; f.oninput = up; up(); },
   issue: async b => { const l = meterRows().filter(q => q.ok && q.dirty).map(q => q.b); if (await busy(b, () => saveBills(l))) { l.forEach(q => { if (draft[month]) delete draft[month][q.roomId]; }); keep(); filter = 'all'; find = ''; show('bills'); toast('ออกบิลแล้ว ' + l.length + ' ห้อง'); } },
   pdf: async b => { const x = S.bills.find(q => q.id === cur); await busy(b, async () => give(await pdf([x]), fname(x))); },
+  pic: async b => { const x = S.bills.find(q => q.id === cur); await busy(b, async () => givePic(await png(x), fname(x, 'png'))); },
   allpdf: async b => { const q = find.trim().toLowerCase(), l = S.bills.filter(b => b.month === month && (filter === 'all' || (filter === 'paid') === !!b.paidAt) && (!q || (b.no + ' ' + b.tenant).toLowerCase().includes(q))).sort((a, b) => String(a.no).localeCompare(String(b.no), 'th', {numeric: true})); await busy(b, async () => give(await pdf(l), 'บิลรวม_' + month + '.pdf')); },
   link: async b => { let x = S.bills.find(q => q.id === cur); if (!LIVE) return toast('ลิงก์จะใช้ได้เมื่อเชื่อม Google Sheet แล้ว ตอนนี้ใช้ดาวน์โหลด PDF ได้'); if (x.link) return copy(msg(x)); const ok = await busy(b, async () => { const url = await call('savePdf', fname(x), await b64(await pdf([x]))); return saveBills([{...x, link: url}]); }); if (ok && cur === x.id && dlg.open) { b.textContent = 'คัดลอกข้อความพร้อมลิงก์บิล'; toast('สร้างลิงก์แล้ว กดปุ่มเดิมอีกครั้งเพื่อคัดลอก'); } },
   msg: () => copy(msg(S.bills.find(q => q.id === cur))),
